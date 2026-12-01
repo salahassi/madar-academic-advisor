@@ -5,6 +5,7 @@
   const U = () => window.UI;
   const nf = new Intl.NumberFormat('ar-SA');
   const n = v => nf.format(v);
+  const hours = new Intl.NumberFormat('ar-SA',{style:'unit',unit:'hour',unitDisplay:'long'});
   const e = value => U().esc(value);
   const icon = (name, size = 18) => U().icon(name, size);
   const clock = value => [Math.floor(value / 60), value % 60].map(v => String(v).padStart(2,'0')).join(':');
@@ -238,26 +239,38 @@
       (result.tips.length?'<div class="opt-note">'+icon('info',18)+'<div>'+result.tips.map(t=>'<p>'+e(t)+'</p>').join('')+'</div></div>':'')+
       (count?'<div class="opt-grid">'+result.options.map(resultCard).join('')+'</div><div id="madar-interpret" data-context="optimizer"></div>':'')+'</section>';
   }
-  function summaryFacts() {
+  function explanation() {
     ensureState();
-    const {preferences:p,options,tips}=state.result;
-    if(!options.length) return '';
-    const time=({any:'كل الأوقات',morning:'كل المحاضرات تنتهي بحلول ١٤:٠٠',afternoon:'كل المحاضرات تبدأ من ١٢:٠٠'})[p.time];
-    const avoided=M().days.filter((day,i)=>i===p.avoidDay||p.avoidDays.includes(i));
-    const all=[[
-      'تفضيلات الطالب', 'الهدف '+n(p.credits)+' ساعة','الحد الأقصى '+n(p.maxDays)+' أيام',time,
-      p.endBy===null?'':'آخر وقت للانتهاء '+clock(p.endBy),
-      avoided.length?'الأيام المستبعدة '+avoided.join(' و'):'',
-      p.lockSections?'الشعب الحالية مثبتة':'يجوز تبديل الشعب الحالية',
-      'أولوية المفاضلة '+(priorities.find(v=>v.key===p.priority)?.label||'الجدول المتوازن')
-    ].filter(Boolean).join('، ')];
-    options.forEach((o,i)=>{
-      const courses=Object.entries(o.registration).map(([code,id])=>M().course(code).name+' (شعبة '+id+')');
-      all.push(['الخيار '+n(i+1)+' «'+o.label+'»',n(o.credits)+' ساعة معتمدة','أيام الحضور '+o.days.map(d=>M().days[d]).join(' و'),
-        'آخر انتهاء '+clock(o.last),'الانتظار الأسبوعي '+n(o.gaps)+' دقيقة','مقررات لاحقة تكتمل متطلباتها السابقة بعد اجتياز هذا الجدول '+n(o.unlocked.length),
-        'المقررات '+courses.join('، ')].join('، '));
-    });
-    return [...all,...tips].join('\n');
+    const {options, preferences} = state.result;
+    if (!options.length) return '';
+    const first = options[0];
+    const label = row => ['الخيار الأول','الخيار الثاني','الخيار الثالث'][options.indexOf(row)];
+    const attendance = row => row.days.length === 1 ? 'يومًا واحدًا' : dayCount[row.days.length];
+    const load = first.credits === preferences.credits
+      ? 'العبء الدراسي يطابق طلبك، وهو '+hours.format(first.credits)+'.'
+      : 'أعلى عبء متاح بهذه الشروط هو '+hours.format(first.credits)+' من أصل '+hours.format(preferences.credits)+' طلبتها.';
+    if (options.length === 1) {
+      return load+' في هذا الجدول تحضر '+attendance(first)+'، وتنتهي آخر محاضرة عند '+clock(first.last)+'. راجع الشُّعب قبل تثبيت الجدول.';
+    }
+    const facts = [load];
+    const byDays = [...options].sort((a,b)=>a.days.length-b.days.length || a.last-b.last);
+    const byEnd = [...options].sort((a,b)=>a.last-b.last || a.days.length-b.days.length);
+    const byWait = [...options].sort((a,b)=>a.gaps-b.gaps);
+    const compact = byDays[0], early = byEnd[0], shortest = byWait[0];
+    if (compact.days.length !== byDays.at(-1).days.length) {
+      facts.push('إذا أردت تقليل أيام الحضور، ففي '+label(compact)+' تحضر '+attendance(compact)+' ('+compact.days.map(d=>M().days[d]).join('، ')+')، وآخر محاضرة تنتهي عند '+clock(compact.last)+'.');
+    }
+    if (early.last !== byEnd.at(-1).last && (early !== compact || facts.length === 1)) {
+      facts.push('إذا أردت الانتهاء مبكرًا، ففي '+label(early)+' تنتهي محاضراتك بحلول '+clock(early.last)+'، وعدد أيام حضورك '+n(early.days.length)+'.');
+    }
+    const longest = byWait.at(-1);
+    if (shortest.gaps !== longest.gaps && facts.length < 3) {
+      facts.push('يوفّر لك '+label(shortest)+' ما مجموعه '+n(longest.gaps-shortest.gaps)+' دقيقة انتظار أسبوعيًا مقارنةً بـ'+label(longest)+'.');
+    }
+    if (facts.length === 1) {
+      facts.push('تتساوى الجداول المعروضة في عدد أيام الحضور ووقت آخر محاضرة وفترات الانتظار. افتح «مراجعة الجدول» وقارن المقررات والشُّعب لتختار ما يناسبك.');
+    }
+    return facts.join(' ');
   }
   function render(){
     ensureState(); return '<section class="opt-page"><div class="page-intro"><h1>مخطط الجداول الذكي</h1><p>قارن أثر مواعيد الشُّعب على أيام حضورك وتقدّمك في الخطة.</p></div>'+
@@ -309,5 +322,5 @@
     U().closeModal(); U().render(); U().toast(applied.message||'تم تحديث الجدول.');
     if(applied.ok) U().go('schedule');
   });
-  window.MadarOptimize={search,render,prepare,summaryFacts};
+  window.MadarOptimize={search,render,prepare,explanation};
 })();

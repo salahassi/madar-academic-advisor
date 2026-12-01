@@ -59,7 +59,7 @@
   }
   function render(){
     const key=route();
-    if(pageRoute==='advisor' && key!=='advisor') {window.MadarVoice.stop(); window.MadarGen.cancel?.();}
+    if(pageRoute==='advisor' && key!=='advisor') {window.MadarVoice.stop(); window.MadarGen?.cancel?.();}
     renderShell();
     let content;
     if(key==='dashboard') content=dashboard();
@@ -92,7 +92,7 @@
     }).join('')+'</div><div class="detail-row"><span>رمز السيناريو التجريبي</span><b dir="ltr">'+p.id+'</b></div>');
   }
   function help(){
-    modal('دليل منصة مدار','<p class="dialog-intro">منصة إرشاد جامعي بملفات طلاب تجريبية. يطابق نموذج تعلّم آلي أهدافك مع المقررات، ويقارن مخطط الجداول الشعب المتاحة وفق أوقاتك.</p><div class="help-list"><div><strong>تجربة المستجد</strong><p>من ملف الطالب أسفل القائمة، اختر «تجربة بداية الدراسة»، ثم اطلب من المرشد اقتراح جدول الفصل الأول.</p></div><div><strong>تجربة الطالب المستمر</strong><p>اختر «تجربة المستوى الخامس» وقارن الجداول، أو اكتب هدفك المهني في «تحليل مساري» لترى المقررات التي تدعم هدفك. يمكنك من صفحة المرشد بدء محادثة صوتية أو تفعيل النموذج اللغوي المحلي.</p></div></div><div class="detail-action"><button class="btn primary" data-do="profile">اختيار ملف طالب</button><button class="btn" data-go="advisor">فتح المرشد</button></div>');
+    modal('دليل منصة مدار','<p class="dialog-intro">منصة إرشاد جامعي بملفات طلاب تجريبية. يطابق نموذج تعلّم آلي أهدافك مع المقررات، ويقارن مخطط الجداول الشعب المتاحة وفق أوقاتك.</p><div class="help-list"><div><strong>تجربة المستجد</strong><p>من ملف الطالب أسفل القائمة، اختر «تجربة بداية الدراسة»، ثم اطلب من المرشد اقتراح جدول الفصل الأول.</p></div><div><strong>تجربة الطالب المستمر</strong><p>اختر «تجربة المستوى الخامس» وقارن الجداول، أو اكتب هدفك المهني في «تحليل مساري» لترى المقررات التي تدعم هدفك. يمكنك أيضًا سؤال المرشد بصوتك عن خياراتك.</p></div></div><div class="detail-action"><button class="btn primary" data-do="profile">اختيار ملف طالب</button><button class="btn" data-go="advisor">فتح المرشد</button></div>');
   }
   function notifications(){
     noticeRead=true;renderShell();const p=M.getProfile(),h=p.history[0];modal('الإشعارات','<div class="help-list"><div><strong>التسجيل متاح للفصل الأول</strong><p>يمكنك مراجعة المقررات المطروحة والشُّعب من صفحة التسجيل.</p></div>'+(h?'<div><strong>تحديث في سجلك</strong><p>'+esc(h.text)+'</p></div>':'')+'</div><div class="detail-action"><button class="btn primary" data-go="register">فتح التسجيل</button></div>');
@@ -110,7 +110,7 @@
     if(d.day!==undefined){selectedDay=Number(d.day);render();return;}
     if(d.course){courseModal(d.course);return;}
     if(d.question){closeModal();go('advisor');window.Advisor.ask(d.question);return;}
-    if(d.profile){window.MadarVoice.stop();window.MadarGen.cancel?.();M.setProfile(d.profile);noticeRead=false;closeModal();go('dashboard');toast('تم فتح ملف '+M.getProfile().name);return;}
+    if(d.profile){window.MadarVoice.stop();window.MadarGen?.cancel?.();M.setProfile(d.profile);noticeRead=false;closeModal();go('dashboard');toast('تم فتح ملف '+M.getProfile().name);return;}
     if(d.do==='voice'){go('advisor');window.MadarVoice.open();return;}
     if(d.do==='menu'){document.body.classList.add('menu-open');$('backdrop').hidden=false;el.setAttribute('aria-expanded','true');}
     if(d.do==='profile')profileDialog();if(d.do==='help')help();if(d.do==='notifications')notifications();

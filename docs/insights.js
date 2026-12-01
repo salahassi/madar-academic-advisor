@@ -149,25 +149,49 @@
     return '<section class="intel-card intel-panel"><div class="intel-card-title"><span class="intel-icon mint">'+icon('compass',22)+'</span><div><h2>ما العمل الذي تود القيام به؟</h2><p>يحلّل نموذج التوصية وصفك ويقترح مقررات من تخصصك مع مراعاة ما اجتزته والشُّعب المتاحة لك.</p></div></div>'+
       '<form class="intel-goal" id="intel-goal-form"><label for="intel-goal">مهاراتك أو هدفك المهني</label><textarea maxlength="350" rows="2" id="intel-goal" required placeholder="مثلاً، أريد أن أستخرج أنماطًا من بيانات العملاء وأعرضها بصريًا">'+esc(state.goal)+'</textarea><div class="intel-goal-actions"><div>'+prompts.map((str,i)=>'<button type="button" class="intel-prompt" data-intel-prompt="'+i+'">'+str+'</button>').join('')+'</div><button type="submit" class="btn primary">'+icon('target',17)+'تحليل هدفي</button></div></form>'+output+(state.submitted?interpretSlot:'')+'</section>';
   }
-  function summaryFacts() {
-    const p=M().getProfile(),s=options(p);
-    if(s.tab==='career') {
-      if(!s.submitted) return '';
-      const r=careerResults(p,s.submitted);
-      if(!r.recognized) return 'هدف الطالب المدخل '+JSON.stringify(s.submitted)+' لم يحدّد مجالًا معروفًا للنموذج، ولا توجد توصيات لهذا الاستعلام.';
-      const details=[...r.near,...r.later].map(x=>x.c.name+' ('+x.c.code+')، '+x.stateLabel+(x.missing.length?'، متطلبات لم تُجتز بعد: '+x.missing.join('، '):'')+'، سبب التوصية: '+x.reason);
-      return ['هدف الطالب المدخل '+JSON.stringify(s.submitted)+'.','نتائج المطابقة في تخصص '+p.major+'، من المستوى '+num(p.level)+'.',...details].join('\n');
+  function careerExplanation(profile, goal) {
+    if (!goal) return '';
+    const {recognized, near, later} = careerResults(profile, goal);
+    if (!recognized) return 'أضف إلى وصفك مهمة تودّ تنفيذها، مثل تحليل بيانات العملاء أو تصميم واجهة تطبيق، ثم أعد تحليل هدفك.';
+    const steps = [];
+    const now = near.find(item => item.canAdd) || near[0];
+    if (now) {
+      steps.push(now.canAdd
+        ? 'راجع شُعب «'+now.c.name+'»؛ توجد شعبة تناسب تسجيلك الحالي.'
+        : '«'+now.c.name+'» مسجّل في جدولك بالفعل ويساعدك على التقدّم نحو هدفك.');
     }
-    const a=analyse(p,s);
-    if(!a.selected) return '';
-    const label=c=>c.name+' ('+c.code+')';
-    const delta=a.baseline.finish!==null&&a.deferred.finish!==null?a.deferred.finish-a.baseline.finish:null;
-    return ['محاكاة تأجيل '+label(a.selected)+' من '+termLabel(a.baseline.placement.get(a.selected.code))+' إلى '+termLabel(a.deferred.placement.get(a.selected.code))+'.',
-      'اكتمال المتطلبات في الخطة الأساسية: '+termLabel(a.baseline.finish)+'، وبعد التأجيل: '+termLabel(a.deferred.finish)+'، والفرق بالفصول: '+(delta===null?'غير محسوم':num(delta))+'.',
-      'مقررات لاحقة ترتبط بالمقرر: '+num(a.linked.length)+'، ويتأخر '+num(a.later.length)+' منها عند إعادة التخطيط.'+(a.later.length?' أمثلة: '+a.later.slice(0,3).map(c=>label(c)+' من '+termLabel(a.baseline.placement.get(c.code))+' إلى '+termLabel(a.deferred.placement.get(c.code))).join('، '):''),
-      'نقطة البداية '+(Object.keys(p.registration).length?'تسجيل الطالب الحالي.':'جدول مبدئي من شعب متاحة، لم يُثبّت.')+' نفترض اجتياز كل المقررات من المحاولة الأولى، وعدم استبدال المقرر المؤجل في هذا الفصل، وسقف '+num(s.cap)+' ساعة لكل فصل مستقبلي.',
-      'نفترض الطرح '+(s.annual?'سنوياً في الفصل المناظر لمستوى المقرر وبواقع فصلين في السنة.':'كل فصل بعد بلوغ مستوى المقرر.')+' النتائج تقديرات مشروطة بهذه الافتراضات، والسعة والطرح الفعليان تحددهما الجامعة.'
-    ].join('\n');
+    // Give priority to a course the student named, even when other matches rank higher.
+    const named = later.find(item => goal.includes(item.c.name));
+    const future = named ? [named, ...later.filter(item => item !== named)] : later;
+    for (const item of future.slice(0, 2)) {
+      if (item.missing.length) {
+        const requirements = item.missing.map(name => '«'+name+'»').join(' و');
+        steps.push('قبل تسجيل «'+item.c.name+'»، عليك اجتياز '+requirements+'.');
+      } else {
+        steps.push('استوفيت المتطلبات السابقة لمقرر «'+item.c.name+'». راجع طرحه في فصل قادم؛ لا توجد شعبة يمكنك إضافتها إلى جدولك الحالي.');
+      }
+    }
+    return steps.join(' ') || 'جرّب وصف مهارة أخرى؛ لم يظهر مقرر إضافي يناسب هذا الهدف في خطتك.';
+  }
+  function explanation() {
+    const profile = M().getProfile();
+    const state = options(profile);
+    if (state.tab === 'career') return careerExplanation(profile, state.submitted);
+    const {selected, baseline, deferred, later} = analyse(profile, state);
+    if (!selected) return '';
+    const intro = 'عند تأجيل «'+selected.name+'»، ';
+    let outcome;
+    if (baseline.finish == null || deferred.finish == null) {
+      outcome = 'لا تكفي نتائج المحاكاة لتحديد التغيّر في فصل التخرّج.';
+    } else if (baseline.finish === deferred.finish) {
+      outcome = 'تبقى متطلبات التخرّج قابلة للاكتمال في '+termLabel(baseline.finish)+'.';
+    } else {
+      outcome = 'يتغيّر الفصل المتوقع لاكتمال متطلبات التخرّج من '+termLabel(baseline.finish)+' إلى '+termLabel(deferred.finish)+'.';
+    }
+    const first = later[0];
+    const example = first ? ' ينتقل «'+first.name+'» من '+termLabel(baseline.placement.get(first.code))+' إلى '+termLabel(deferred.placement.get(first.code))+'.' : '';
+    const availability = state.annual ? 'مرة في السنة' : 'في كل فصل';
+    return intro+outcome+example+' يفترض الحساب اجتياز المقررات من المحاولة الأولى، وطرحها '+availability+'، وسقف '+num(state.cap)+' ساعة لكل فصل قادم. جرّب تغيير السقف لمقارنة الأثر.';
   }
   function render() {
     const p=M().getProfile(),state=options(p);
@@ -207,5 +231,5 @@
     if(!s.goal) {ui().toast('اكتب مهارة أو هدفًا مهنيًا أولًا.');return;}
     s.submitted=s.goal;ui().render();
   });
-  window.MadarInsights={render,brief,analyse,summaryFacts};
+  window.MadarInsights={render,brief,analyse,explanation};
 })();
